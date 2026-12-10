@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "twitter-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    {
+      "pattern": "twitter-mcp.example.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "DAILY_CREDIT_LIMIT": "10000",
+    "RATE_LIMIT_PER_MIN": "30",
+    "CACHE_ENABLED": "true",
+    "TIMEZONE": "UTC"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "YOUR_KV_NAMESPACE_ID"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

@@ -1,3 +1,8 @@
 # Copy to .dev.vars for local `pnpm dev` / `wrangler dev` (never commit .dev.vars)
 TWITTERAPI_IO_API_KEY=your_twitterapi_io_api_key_here
 MCP_AUTH_TOKEN=your_random_256bit_bearer_token_here
+
+# Optional: Single-user OAuth 2.1 (leave unset to use static Bearer auth only)
+# OAUTH_PASSPHRASE_HASH=pbkdf2$100000$<salt_hex>$<dk_hex>
+# OAUTH_PRE_CLIENT_ID=your_preregistered_client_id
+# OAUTH_PRE_CLIENT_SECRET_HASH=<sha256_hex_of_client_secret>

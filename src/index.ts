@@ -1,15 +1,26 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { isAuthorizedRequest } from "./auth/bearer.js";
+import {
+  buildWwwAuthenticateHeader,
+  createDurableObjectOAuthClient,
+  handleOAuthRoute,
+  verifyOAuthBearer,
+  type OAuthRpcClient,
+} from "./auth/oauth.js";
+import { buildOAuthConfig, OAuthStore, type OAuthEnv } from "./auth/oauth-store.js";
 import { BudgetGuard } from "./guard/budget.js";
 import { KvCacheStore, MemoryCacheStore, type CacheStore } from "./guard/cache.js";
 import { createTwitterMcpServer } from "./mcp/server.js";
 import { TwitterApiClient } from "./twitter/client.js";
 import { TwitterService } from "./twitter/service.js";
 
-export interface Env {
+export { OAuthStore };
+
+export interface Env extends OAuthEnv {
   TWITTERAPI_IO_API_KEY: string;
   MCP_AUTH_TOKEN: string;
   CACHE?: KVNamespace;
+  OAUTH_STORE?: DurableObjectNamespace;
   DAILY_CREDIT_LIMIT?: string;
   RATE_LIMIT_PER_MIN?: string;
   CACHE_ENABLED?: string;
@@ -64,11 +75,19 @@ export function buildTwitterService(env: Env, fetchFn?: typeof fetch, cacheOverr
 export async function handleWorkerRequest(
   request: Request,
   env: Env,
-  options?: { fetchFn?: typeof fetch; cacheOverride?: CacheStore },
+  options?: { fetchFn?: typeof fetch; cacheOverride?: CacheStore; oauthRpcOverride?: OAuthRpcClient },
 ): Promise<Response> {
   const url = new URL(request.url);
+  const oauthConfig = buildOAuthConfig(env);
+  const oauthRpc: OAuthRpcClient | null = oauthConfig
+    ? (options?.oauthRpcOverride ??
+      (env.OAUTH_STORE ? createDurableObjectOAuthClient(env.OAUTH_STORE) : null))
+    : null;
 
   if (request.method === "OPTIONS") {
+    if (url.pathname.startsWith("/oauth/authorize")) {
+      return new Response(null, { status: 204 });
+    }
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
@@ -89,6 +108,13 @@ export async function handleWorkerRequest(
     });
   }
 
+  if (oauthConfig && oauthRpc) {
+    const oauthResp = await handleOAuthRoute(request, oauthConfig, oauthRpc);
+    if (oauthResp) {
+      return oauthResp;
+    }
+  }
+
   if (url.pathname !== "/mcp") {
     return withCors(
       Response.json(
@@ -98,14 +124,61 @@ export async function handleWorkerRequest(
     );
   }
 
-  const authorized = await isAuthorizedRequest(request, env.MCP_AUTH_TOKEN);
+  // Validate Origin header if present (server-to-server MCP clients omit Origin)
+  const origin = (request.headers.get("origin") ?? "").trim().replace(/\/+$/, "");
+  if (origin) {
+    const allowedOrigins = new Set(["https://chatgpt.com", "https://claude.ai"]);
+    if (oauthConfig) {
+      allowedOrigins.add(oauthConfig.issuer.replace(/\/+$/, ""));
+    }
+    const isLocalOrigin = origin.startsWith("http://127.0.0.1:") || origin.startsWith("http://localhost:");
+    if (!allowedOrigins.has(origin) && !isLocalOrigin) {
+      return Response.json(
+        { error: "forbidden_origin" },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  // 1. Static Bearer / X-API-Key (backward compatibility for claude.ai & CLI clients)
+  let authorized = await isAuthorizedRequest(request, env.MCP_AUTH_TOKEN);
+  let insufficientScope = false;
+
+  // 2. OAuth 2.1 opaque access token (verified via SQLite-backed Durable Object)
+  if (!authorized && oauthConfig && oauthRpc) {
+    const check = await verifyOAuthBearer(request, oauthRpc);
+    if (check.valid) {
+      authorized = true;
+    } else if (check.insufficientScope) {
+      insufficientScope = true;
+    }
+  }
+
+  if (insufficientScope) {
+    return withCors(
+      Response.json(
+        { error: "insufficient_scope" },
+        {
+          status: 403,
+          headers: {
+            "WWW-Authenticate": buildWwwAuthenticateHeader(oauthConfig, "insufficient_scope"),
+          },
+        },
+      ),
+    );
+  }
+
   if (!authorized) {
     return withCors(
       Response.json(
-        { error: "Unauthorized. Provide a valid Authorization: Bearer <token> header." },
+        {
+          error: oauthConfig
+            ? "Unauthorized. Authenticate via OAuth 2.1 or Authorization: Bearer <token>."
+            : "Unauthorized. Provide a valid Authorization: Bearer <token> header.",
+        },
         {
           status: 401,
-          headers: { "WWW-Authenticate": 'Bearer realm="twitter-mcp"' },
+          headers: { "WWW-Authenticate": buildWwwAuthenticateHeader(oauthConfig) },
         },
       ),
     );

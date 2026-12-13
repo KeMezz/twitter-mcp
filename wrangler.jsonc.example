@@ -15,6 +15,9 @@
     "RATE_LIMIT_PER_MIN": "30",
     "CACHE_ENABLED": "true",
     "TIMEZONE": "UTC"
+    // Optional: uncomment to enable single-user OAuth 2.1 (e.g. for ChatGPT Connectors)
+    // "OAUTH_ISSUER": "https://twitter-mcp.example.com",
+    // "OAUTH_SCOPE": "twitter:read"
   },
   "kv_namespaces": [
     {
@@ -22,7 +25,24 @@
       "id": "YOUR_KV_NAMESPACE_ID"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OAUTH_STORE",
+        "class_name": "OAuthStore"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["OAuthStore"]
+    }
+  ],
   "observability": {
-    "enabled": true
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
   }
 }

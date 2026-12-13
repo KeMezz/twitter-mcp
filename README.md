@@ -84,6 +84,14 @@ npx @modelcontextprotocol/inspector
 3. **Sign-in Method**: **API key** -> **Send as**: **`Authorization: Bearer`** -> paste `MCP_AUTH_TOKEN`.
 4. Tip for scheduled briefings: avoid running at `:00` or `:30` (e.g., schedule at `:17` or `:43`) to dodge top-of-hour `503` spikes on `twitterapi.io`.
 
+## Optional: Single-User OAuth 2.1 (ChatGPT Connectors)
+
+For clients that require OAuth 2.1 (such as ChatGPT Apps & Connectors), this server includes an opt-in, self-contained single-user OAuth 2.1 provider backed by a **SQLite Durable Object (`OAuthStore`)** for strongly consistent single-use authorization codes and rotating refresh tokens (with family revocation on reuse).
+
+1. Set `OAUTH_ISSUER` (e.g. `https://twitter-mcp.example.com`) and `OAUTH_SCOPE` (`twitter:read`) in `wrangler.jsonc`.
+2. Generate a PBKDF2-SHA256 passphrase hash and upload `OAUTH_PASSPHRASE_HASH` (and optionally `OAUTH_PRE_CLIENT_ID` + `OAUTH_PRE_CLIENT_SECRET_HASH`) via `wrangler secret put`.
+3. Deploy with `pnpm deploy`. Existing static `Authorization: Bearer <MCP_AUTH_TOKEN>` clients continue to work alongside OAuth 2.1.
+
 ## License
 
 MIT

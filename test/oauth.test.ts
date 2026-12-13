@@ -183,12 +183,13 @@ describe("Twitter MCP OAuth 2.1 (SQLite DO core)", () => {
     authUrl.searchParams.set("code_challenge", challenge);
     authUrl.searchParams.set("code_challenge_method", "S256");
     authUrl.searchParams.set("resource", "https://twitter-mcp.example.com/mcp");
-    authUrl.searchParams.set("scope", "twitter:read offline_access");
+    authUrl.searchParams.set("scope", "twitter:read");
     authUrl.searchParams.set("state", "st-ok-1");
 
     const rGet = await call(new Request(authUrl.toString()));
     expect(rGet.status).toBe(200);
     expect(rGet.headers.get("cache-control")).toContain("no-store");
+    expect(rGet.headers.get("content-security-policy")).toContain("https://chatgpt.com");
     expect(rGet.headers.get("access-control-allow-origin")).toBeNull();
     const setCookie = rGet.headers.get("set-cookie")!;
     expect(setCookie).toContain("__Host-tw_oauth_csrf=");

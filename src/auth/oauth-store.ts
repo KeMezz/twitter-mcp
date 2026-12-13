@@ -714,13 +714,14 @@ export class OAuthCore {
     }
 
     const familyId = randomToken("fam_", 16);
-    const scopes = row.scope.split(/\s+/);
+    // Always issue a rotating refresh token on authorization_code grant so clients
+    // that request only the protected-resource scope (without offline_access) stay connected.
     return this.issueTokenPair({
       familyId,
       clientId: row.client_id,
       resource: row.resource,
       scope: row.scope,
-      includeRefresh: scopes.includes("offline_access"),
+      includeRefresh: true,
     });
   }
 

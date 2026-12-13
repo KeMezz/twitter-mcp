@@ -22,7 +22,7 @@ const CONSENT_SECURITY_HEADERS: Record<string, string> = {
   ...NO_STORE_HEADERS,
   "X-Frame-Options": "DENY",
   "Content-Security-Policy":
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com https://claude.ai; frame-ancestors 'none'",
 };
 
 const DISCOVERY_CORS_HEADERS: Record<string, string> = {
